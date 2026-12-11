@@ -186,7 +186,9 @@ test('empty queue stops the player and accepts a new URL without duplicate track
   await page
     .getByLabel('내 음악 링크로 담기')
     .fill('https://youtu.be/abcdefghijk');
+  await page.getByLabel('곡 이름 (선택)').fill('내가 붙인 이름');
   await page.getByRole('button', { name: 'YouTube 링크 추가' }).click();
+  await expect(page.getByRole('button', { name: '내가 붙인 이름 재생' })).toBeVisible();
   await expect(page.getByRole('tab', { name: '내 목록 · 1' })).toBeVisible();
   await page
     .getByLabel('내 음악 링크로 담기')
@@ -282,17 +284,17 @@ test('focus timer survives refresh, pauses accurately, and completes only once a
   await page.goto('/');
   if (
     (await page
-      .getByRole('button', { name: '집중 타이머', exact: true })
+      .getByRole('button', { name: '타이머', exact: true })
       .getAttribute('aria-expanded')) === 'false'
   )
     await page
-      .getByRole('button', { name: '집중 타이머', exact: true })
+      .getByRole('button', { name: '타이머', exact: true })
       .click();
   await page.getByRole('button', { name: '집중 시작', exact: true }).click();
   await page.clock.fastForward(25000);
   await expect(page.getByRole('timer')).toContainText('24:35');
   await page.reload();
-  await page.getByRole('button', { name: '집중 타이머', exact: true }).click();
+  await page.getByRole('button', { name: '타이머', exact: true }).click();
   await expect(page.getByRole('timer')).toContainText(/24:3[0-5]/);
   await page.getByRole('button', { name: '잠시 멈추기', exact: true }).click();
   const pausedTime = (await page.getByRole('timer').textContent()) || '';
@@ -300,11 +302,11 @@ test('focus timer survives refresh, pauses accurately, and completes only once a
   await expect(page.getByRole('timer')).toHaveText(pausedTime);
   if (
     (await page
-      .getByRole('button', { name: '집중 타이머', exact: true })
+      .getByRole('button', { name: '타이머', exact: true })
       .getAttribute('aria-expanded')) === 'false'
   )
     await page
-      .getByRole('button', { name: '집중 타이머', exact: true })
+      .getByRole('button', { name: '타이머', exact: true })
       .click();
   await page.getByRole('button', { name: '집중 시작', exact: true }).click();
   await page.clock.fastForward(25 * 60000);
@@ -331,11 +333,11 @@ test('playback errors are recoverable and do not stop focus controls', async ({
   ).toBeVisible();
   if (
     (await page
-      .getByRole('button', { name: '집중 타이머', exact: true })
+      .getByRole('button', { name: '타이머', exact: true })
       .getAttribute('aria-expanded')) === 'false'
   )
     await page
-      .getByRole('button', { name: '집중 타이머', exact: true })
+      .getByRole('button', { name: '타이머', exact: true })
       .click();
   await page.getByRole('button', { name: '집중 시작', exact: true }).click();
   await expect(
@@ -353,9 +355,10 @@ test('sleep timer pauses music after the selected duration', async ({
   await page.goto('/');
   await page.getByRole('button', { name: '음악 재생', exact: true }).click();
   await expect(page.getByText('재생 중', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '방 설정', exact: true }).click();
+  await page.getByRole('button', { name: '타이머', exact: true }).click();
   await page.getByLabel('음악을 멈출 시간').selectOption('30');
-  await page.keyboard.press('Escape');
+  await expect(page.locator('#focus-toggle')).toHaveText('30분');
+  await page.getByRole('button', { name: '타이머 접기' }).click();
   await page.clock.fastForward(30 * 60000);
   await expect(
     page.getByRole('button', { name: '음악 재생', exact: true }),
@@ -392,11 +395,12 @@ test('the original CRT keeps the same playing iframe through camera and 2D fallb
   const originalTransform = await screen.evaluate(
     element => element.style.transform,
   );
-  await page.getByRole('button', { name: '방 설정', exact: true }).click();
-  await page.getByRole('button', { name: 'TV 정면', exact: true }).click();
+  await page.mouse.move(160, 260);
+  await page.mouse.wheel(0, -500);
   await expect
     .poll(() => screen.evaluate(element => element.style.transform))
     .not.toBe(originalTransform);
+  await page.getByRole('button', { name: '방 설정', exact: true }).click();
   await page
     .getByRole('button', { name: '2D 보기', exact: true })
     .click();
@@ -461,17 +465,25 @@ test('preview stays outside the queue until saved and then supports reorder and 
   await mockYouTube(page);
   await page.goto('/');
   await openMusic(page);
-  await page.getByRole('button', { name: 'lofi hip hop radio · beats to relax/study to 재생', exact: true }).click();
+  await page.route('**/api/youtube/search?*', route => route.fulfill({ json: {
+    items: [{ id: 'abcdefghijk', title: 'Preview track', channelTitle: 'Test' }],
+    nextPageToken: null,
+  } }));
+  await page.getByRole('tab', { name: 'YouTube 검색' }).click();
+  const searchBox = page.getByRole('textbox', { name: 'YouTube 검색어' });
+  await searchBox.fill('preview');
+  await searchBox.press('Enter');
+  await page.getByRole('button', { name: 'Preview track 재생', exact: true }).click();
   await expect(page.getByText('재생 중', { exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'lofi hip hop radio · beats to relax/study to', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Preview track', exact: true })).toBeVisible();
   await openMusic(page);
   await expect(page.getByRole('tab', { name: '내 목록 · 1' })).toBeVisible();
-  await page.getByRole('button', { name: 'lofi hip hop radio · beats to relax/study to 목록에 담기', exact: true }).click();
+  await page.getByRole('button', { name: 'Preview track 목록에 담기', exact: true }).click();
   await expect(page.getByRole('tab', { name: '내 목록 · 2' })).toBeVisible();
   await page.getByRole('tab', { name: /내 목록/ }).click();
-  await page.getByRole('button', { name: 'lofi hip hop radio · beats to relax/study to 위로 이동', exact: true }).click();
-  await expect(page.locator('.track-list li').first()).toContainText('lofi hip hop radio');
-  await page.getByRole('button', { name: 'lofi hip hop radio · beats to relax/study to 삭제', exact: true }).click();
+  await page.getByRole('button', { name: 'Preview track 위로 이동', exact: true }).click();
+  await expect(page.locator('.track-list li').first()).toContainText('Preview track');
+  await page.getByRole('button', { name: 'Preview track 삭제', exact: true }).click();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('heading', { name: DEFAULT_ROOM.playlist[0].title, exact: true })).toBeVisible();
   await expect(page.getByText('일시정지', { exact: true })).toBeVisible();
@@ -510,13 +522,13 @@ test('canceling and replacing a sleep deadline leaves music playing until the ne
   await page.goto('/');
   await page.getByRole('button', { name: '음악 재생', exact: true }).click();
   await expect(page.getByText('재생 중', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '방 설정', exact: true }).click();
+  await page.getByRole('button', { name: '타이머', exact: true }).click();
   await page.getByLabel('음악을 멈출 시간').selectOption('30');
   await page.getByRole('button', { name: '예약 취소', exact: true }).click();
   await page.clock.fastForward(31 * 60000);
   await expect(page.locator('.sleep-status')).toHaveCount(0);
   await page.getByLabel('음악을 멈출 시간').selectOption('60');
-  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '타이머 접기' }).click();
   await page.clock.fastForward(30 * 60000);
   await expect(page.getByText('재생 중', { exact: true })).toBeVisible();
   await page.clock.fastForward(30 * 60000);
@@ -533,35 +545,40 @@ test('compact listening console keeps mobile controls visible and room tools ret
   await expect(page.getByRole('button', { name: '노을 지는 방', exact: true })).toHaveCount(0);
   for (let i = 0; i < 2; i++) {
     await page.getByRole('button', { name: '방 설정', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'TV 정면', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'TV 가까이', exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: '노을 지는 방', exact: true }).click();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: '방 설정', exact: true })).toBeFocused();
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const dock = await page.locator('.player-dock').boundingBox();
-  expect(dock!.y + dock!.height).toBeLessThanOrEqual(844);
+  expect(dock!.x).toBeGreaterThan(0);
+  expect(dock!.x * 2 + dock!.width).toBeCloseTo(390);
+  expect(dock!.y + dock!.height).toBeLessThan(844);
 });
 
-test('focus lighting matches in both controls and restores the saved preference', async ({page}) => {
+test('focus lighting locks the footer lamp and restores the saved preference', async ({page}) => {
   await seed(page, { ...initial, preferences: { ...initial.preferences, lampOn: false } });
   await page.goto('/');
   const lamp = page.locator('.footer-lamp');
   await expect(lamp).toHaveAttribute('aria-pressed', 'false');
-  await page.getByRole('button', { name: '집중 타이머', exact: true }).click();
+  await page.getByRole('button', { name: '타이머', exact: true }).click();
   await page.getByRole('button', { name: '집중 시작' }).click();
   await expect(lamp).toHaveAttribute('aria-pressed', 'true');
   await expect(lamp).toBeDisabled();
   await page.getByRole('button', { name: '방 설정' }).click();
   const toggle = page.getByRole('switch', { name: /거실 스탠드/ });
-  await expect(toggle).toBeChecked();
-  await expect(toggle).toBeDisabled();
+  await expect(toggle).toHaveCount(0);
+  await expect(page.getByRole('switch', { name: /움직임 줄이기/ })).toBeChecked();
+  await expect(page.getByText('기기의 움직임 줄이기 설정이 적용 중이에요.')).toBeVisible();
+  await expect(page.getByRole('dialog').getByText('취침 예약')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: '타이머 초기화' }).click();
   await expect(lamp).toHaveAttribute('aria-pressed', 'false');
   await expect(lamp).toBeEnabled();
   await page.getByRole('button', { name: '방 설정' }).click();
-  await expect(toggle).not.toBeChecked();
+  await expect(page.getByRole('heading', { name: '그래픽 품질' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: '시점' })).toHaveCount(0);
 });
 
 test('one retry loads the iframe API again after a blocked request', async ({ page }) => {
@@ -581,4 +598,28 @@ test('one retry loads the iframe API again after a blocked request', async ({ pa
   await retry.click();
   await expect(page.getByText('재생 중', {exact:true})).toBeVisible();
   expect(requests).toBe(2);
+});
+
+test('library tabs follow keyboard focus and free timing hides the deadline bar', async ({ page }) => {
+  await seed(page);
+  await page.goto('/');
+  const trigger = page.getByRole('button', { name: '음악 고르기', exact: true });
+  await trigger.click();
+  const tabs = page.getByRole('tab');
+  await expect(tabs).toHaveCount(2);
+  await expect(tabs.first()).toHaveAccessibleName('내 목록 · 1');
+  await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+  await tabs.first().focus();
+  for (const [key, index] of [['End', 1], ['ArrowRight', 0], ['ArrowLeft', 1], ['Home', 0]] as const) {
+    await page.keyboard.press(key);
+    await expect(tabs.nth(index)).toBeFocused();
+    await expect(tabs.nth(index)).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('[role="tab"][tabindex="0"]')).toHaveCount(1);
+  }
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  await page.getByRole('button', { name: '타이머', exact: true }).click();
+  await expect(page.locator('.timer-progress')).toBeVisible();
+  await page.getByRole('button', { name: '자유', exact: true }).click();
+  await expect(page.locator('.timer-progress')).toHaveCount(0);
 });

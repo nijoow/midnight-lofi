@@ -1,4 +1,5 @@
 'use client';
+import type { CSSProperties } from 'react';
 import type { Track, RepeatMode } from '../../_lib/room';
 import type { useYouTubePlayer } from '../../_hooks/useYouTubePlayer';
 import { Icon } from './Icon';
@@ -67,15 +68,14 @@ export function PlayerDock({
       <div className="player-main">
         <div className="track-readout">
           <div className="now-playing-label">
-            <span
-              className={'equalizer' + (playing ? ' playing' : '')}
-              aria-hidden="true"
-            >
-              <i />
-              <i />
-              <i />
-              <i />
-            </span>
+            {playing && (
+              <span className="equalizer playing" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+                <i />
+              </span>
+            )}
             <span className="eyebrow">
               {track ? labels[player.status] : '선택한 음악 없음'}
             </span>
@@ -151,6 +151,11 @@ export function PlayerDock({
             min={0}
             max={100}
             value={muted ? 0 : volume}
+            style={
+              {
+                '--volume-progress': `${muted ? 0 : volume}%`,
+              } as CSSProperties
+            }
             onChange={e => onVolume(Number(e.target.value))}
           />
           <span>{muted ? '0' : volume}</span>

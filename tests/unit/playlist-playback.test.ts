@@ -6,7 +6,6 @@ import { usePlaylistPlayback } from '../../src/app/_hooks/usePlaylistPlayback';
 import {
   DEFAULT_ROOM,
   MAX_PLAYLIST_TRACKS,
-  RECOMMENDATIONS,
   roomLighting,
   type SavedRoom,
 } from '../../src/app/_lib/room';
@@ -25,7 +24,7 @@ test('a full queue supports transient previews, retry, repeats, navigation and e
     IS_REACT_ACT_ENVIRONMENT: true,
     window: globalThis,
   });
-  const preview = RECOMMENDATIONS[1];
+  const preview = { id: 'abcdefghijk', title: 'Preview' };
   const initial = {
     ...DEFAULT_ROOM,
     playlist: Array.from({ length: MAX_PLAYLIST_TRACKS }, (_, i) => ({

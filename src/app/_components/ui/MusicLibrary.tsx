@@ -1,14 +1,15 @@
 'use client';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   MAX_PLAYLIST_TRACKS,
-  RECOMMENDATIONS,
   parseVideoId,
   type Track,
 } from '../../_lib/room';
 import { useYouTubeSearch } from '../../_hooks/useYouTubeSearch';
 import { Dialog } from './Dialog';
 import { Icon } from './Icon';
+import { nextLibraryTab } from '../../_lib/library-tabs';
+
 export function MusicLibrary({
   open,
   onClose,
@@ -28,7 +29,12 @@ export function MusicLibrary({
   onRemove: (id: string) => void;
   onMove: (id: string, direction: -1 | 1) => void;
 }) {
-  const [tab, setTab] = useState<'discover' | 'queue' | 'search'>('discover');
+  const [tab, setTab] = useState<'queue' | 'search'>('queue');
+  const tabs = [
+    { id: 'queue', label: '내 목록 · ' + playlist.length },
+    { id: 'search', label: 'YouTube 검색' },
+  ] as const;
+  const tabButtons = useRef<(HTMLButtonElement | null)[]>([]);
   const [url, setUrl] = useState('');
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
@@ -44,25 +50,26 @@ export function MusicLibrary({
     );
     return saved;
   };
-  const tracks =
-    tab === 'discover'
-      ? RECOMMENDATIONS
-      : tab === 'queue'
-        ? playlist
-        : search.items;
+  const tracks = tab === 'queue' ? playlist : search.items;
   return (
     <Dialog open={open} onClose={onClose} title="음악">
       <div className="library-tabs" role="tablist" aria-label="음악 목록">
-        {(
-          [
-            { id: 'discover', label: '추천 음악' },
-            { id: 'queue', label: '내 목록 · ' + playlist.length },
-            { id: 'search', label: 'YouTube 검색' },
-          ] as const
-        ).map(t => (
+        {tabs.map((t, index) => (
           <button
             key={t.id}
             role="tab"
+            ref={button => {
+              tabButtons.current[index] = button;
+            }}
+            tabIndex={tab === t.id ? 0 : -1}
+            onKeyDown={event => {
+              const target = nextLibraryTab(index, event.key, tabs.length);
+              if (target === null) return;
+              event.preventDefault();
+              setTab(tabs[target].id);
+              setMessage('');
+              tabButtons.current[target]?.focus();
+            }}
             aria-selected={tab === t.id}
             aria-controls="library-content"
             onClick={() => {
@@ -78,19 +85,9 @@ export function MusicLibrary({
         className="library-body"
         id="library-content"
         role="tabpanel"
-        aria-label={
-          tab === 'queue'
-            ? '내 재생목록'
-            : tab === 'search'
-              ? 'YouTube 검색 결과'
-              : '추천 음악'
-        }
+        aria-label={tab === 'queue' ? '내 재생목록' : 'YouTube 검색 결과'}
       >
-        {tab === 'discover' && (
-          <p className="library-intro">
-            곡을 눌러 재생하거나 + 버튼으로 목록에 추가하세요.
-          </p>
-        )}
+
         {tab === 'search' && (
           <form
             className="search-form"
@@ -156,7 +153,7 @@ export function MusicLibrary({
             <Icon name="music" size={30} />
             목록이 비어 있어요.
             <br />
-            추천 음악이나 YouTube 링크로 추가해 주세요.
+            YouTube 검색이나 영상 링크로 추가해 주세요.
           </p>
         )}
         <ol className="track-list">

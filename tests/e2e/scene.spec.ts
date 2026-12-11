@@ -35,18 +35,22 @@ test('renders an offline 3D room and preserves controls after a lost WebGL conte
     'data-mood',
     'sunset',
   );
-  await page.getByRole('button', { name: '거실', exact: true }).click();
-  await expect(
-    page.getByRole('button', { name: '거실', exact: true }),
-  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('dialog').locator('h3')).toHaveText(['방 분위기', '화면과 성능', '접근성']);
   await page.keyboard.press('Escape');
+  const reset = page.getByRole('button', { name: '시점 초기화' });
+  await expect(reset).toHaveCount(0);
+  await page.mouse.move(160, 260);
+  await page.mouse.wheel(0, -550);
+  await expect(reset).toBeVisible();
+  await reset.click();
+  await expect(reset).toHaveCount(0);
   await page
     .locator('canvas')
     .evaluate(canvas =>
       canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true })),
     );
   await expect(page.getByRole('img', { name: /노을 지는 방/ })).toBeVisible();
-  await page.getByRole('button', { name: '집중 타이머', exact: true }).click();
+  await page.getByRole('button', { name: '타이머', exact: true }).click();
   await page.getByRole('button', { name: '집중 시작', exact: true }).click();
   await expect(
     page.getByRole('button', { name: '잠시 멈추기', exact: true }),

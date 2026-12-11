@@ -52,6 +52,7 @@ export function useRoomState() {
     updatePreferences,
     hydrated,
     storageUnavailable,
+    systemReducedMotion,
     reducedMotion: systemReducedMotion || room.preferences.reducedMotion,
   };
 }

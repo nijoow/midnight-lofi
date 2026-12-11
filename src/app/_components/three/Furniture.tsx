@@ -224,22 +224,22 @@ const VintagePlant = ({
       </mesh>
       <mesh position={[0, 0.625, 0]}>
         <cylinderGeometry args={[0.02, 0.025, 0.6, 8]} />
-        <meshStandardMaterial color="#2d5a1e" roughness={0.9} />
+        <meshStandardMaterial color="#535d43" roughness={0.9} />
       </mesh>
       {[0, 1, 2, 3, 4, 5, 6].map(i => {
         const angle = (i / 7) * Math.PI * 2;
-        const h = 0.575 + i * 0.08;
+        const h = 0.46 + i * 0.062;
         return (
           <mesh
             key={i}
-            position={[Math.sin(angle) * 0.15, h, Math.cos(angle) * 0.15]}
-            rotation={[Math.sin(angle) * 0.6, angle, Math.cos(angle) * -0.6]}
-            scale={[1, 0.5, 1]}
+            position={[Math.sin(angle) * 0.105, h, Math.cos(angle) * 0.105]}
+            rotation={[1.02, angle, 0, 'YXZ']}
+            scale={[0.065, 0.18, 0.018]}
             castShadow
           >
-            <planeGeometry args={[0.25, 0.15, 1]} />
+            <sphereGeometry args={[1, 10, 8]} />
             <meshStandardMaterial
-              color={i % 2 === 0 ? '#2d6a1e' : '#3d8a2e'}
+              color={i % 2 === 0 ? '#40594a' : '#768069'}
               roughness={0.8}
               side={2}
             />
@@ -259,18 +259,18 @@ const Bookshelf = ({
   rotation?: [number, number, number];
 }) => {
   const bookColors = [
-    '#8b0000',
-    '#00008b',
-    '#006400',
-    '#8b4513',
-    '#4b0082',
-    '#b8860b',
-    '#2f4f4f',
-    '#800000',
-    '#556b2f',
-    '#8b008b',
-    '#483d8b',
-    '#b22222',
+    '#b5a78c',
+    '#59604d',
+    '#693f42',
+    '#465565',
+    '#785a46',
+    '#c1b49c',
+    '#635848',
+    '#4c5243',
+    '#505b65',
+    '#805e54',
+    '#a89b82',
+    '#67474b',
   ];
 
   return (
@@ -354,7 +354,7 @@ export const Furniture = memo(function Furniture({
       <FloorLamp
         lampOn={lampOn}
         onLamp={onLamp}
-        position={[-0.8, -1.02, -2.5]}
+        position={[-0.8, -1.02, -3.25]}
       />
       <FloorLamp
         lampOn={lampOn}

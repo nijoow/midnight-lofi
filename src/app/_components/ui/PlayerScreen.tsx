@@ -1,7 +1,7 @@
 'use client';
 import dynamic from 'next/dynamic';
 import type { RefObject } from 'react';
-import type { Track, Mood } from '../../_lib/room';
+import type { Track } from '../../_lib/room';
 import type { useYouTubePlayer } from '../../_hooks/useYouTubePlayer';
 import { Icon } from './Icon';
 const YouTube = dynamic(() => import('../video/YouTubeEmbed'), { ssr: false });
@@ -19,13 +19,11 @@ export function PlayerScreen({
   player,
   onLibrary,
   screenRef,
-  mood,
 }: {
   track: Track | undefined;
   player: ReturnType<typeof useYouTubePlayer>;
   onLibrary: () => void;
   screenRef: RefObject<HTMLDivElement | null>;
-  mood: Mood;
 }) {
   return (
     <div ref={screenRef} className="tv-screen" aria-label="TV 화면">
@@ -48,17 +46,12 @@ export function PlayerScreen({
             onClick={track ? player.play : onLibrary}
             aria-label={track ? '음악 켜기' : '첫 음악 고르기'}
           >
-            <span className={'standby-landscape ' + mood} aria-hidden="true">
-              <span className="standby-moon" />
-              <span className="standby-ridge" />
-              <span className="standby-horizon" />
-            </span>
-            <span className="standby-brand">
-              midnight <em>lofi</em>
-            </span>
-            <span className="monitor-caption">
-              <Icon name="play" size={12} />
-              {track ? '재생' : '음악 고르기'}
+            <span className="crt-channel">CH 01</span>
+            <strong className="crt-track">
+              {track?.title || '선택한 음악 없음'}
+            </strong>
+            <span className="crt-prompt">
+              {track ? '▶ 재생' : '음악 고르기'}
             </span>
           </button>
         )}
