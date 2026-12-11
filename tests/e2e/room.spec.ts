@@ -21,8 +21,8 @@ async function seed(page: Page, room: SavedRoom = initial) {
     { key: STORAGE_KEY, saved: room },
   );
 }
-async function mockYouTube(page: Page) {
-  await page.addInitScript(() => {
+async function mockYouTube(page: Page, deferred = false) {
+  await page.addInitScript(deferred => {
     type EventHandler = (event: { target: Player; data?: number }) => void;
     const host = window as unknown as {
       YT: unknown;
@@ -96,8 +96,10 @@ async function mockYouTube(page: Page) {
         this.options.events.onError({ target: this, data: 150 });
       }
     }
-    host.YT = { Player, PlayerState: { ENDED: 0, PLAYING: 1, PAUSED: 2 } };
-  });
+    const api = { Player, PlayerState: { ENDED: 0, PLAYING: 1, PAUSED: 2 } };
+    if (deferred) Object.assign(window, { mockAPI: api });
+    else host.YT = api;
+  }, deferred);
 }
 async function openMusic(page: Page) {
   await page.getByRole('button', { name: '음악 고르기', exact: true }).click();
@@ -454,7 +456,7 @@ test('natural end keeps the iframe and starts the next queued track', async ({ p
   await expect(page.getByText('일시정지', {exact: true})).toBeVisible();
 });
 
-test('queue reordering, selecting a newly added recommendation and deleting it preserve playback contracts', async ({ page }) => {
+test('preview stays outside the queue until saved and then supports reorder and removal', async ({ page }) => {
   await seed(page);
   await mockYouTube(page);
   await page.goto('/');
@@ -463,6 +465,9 @@ test('queue reordering, selecting a newly added recommendation and deleting it p
   await expect(page.getByText('재생 중', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'lofi hip hop radio · beats to relax/study to', exact: true })).toBeVisible();
   await openMusic(page);
+  await expect(page.getByRole('tab', { name: '내 목록 · 1' })).toBeVisible();
+  await page.getByRole('button', { name: 'lofi hip hop radio · beats to relax/study to 목록에 담기', exact: true }).click();
+  await expect(page.getByRole('tab', { name: '내 목록 · 2' })).toBeVisible();
   await page.getByRole('tab', { name: /내 목록/ }).click();
   await page.getByRole('button', { name: 'lofi hip hop radio · beats to relax/study to 위로 이동', exact: true }).click();
   await expect(page.locator('.track-list li').first()).toContainText('lofi hip hop radio');
@@ -536,4 +541,44 @@ test('compact listening console keeps mobile controls visible and room tools ret
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const dock = await page.locator('.player-dock').boundingBox();
   expect(dock!.y + dock!.height).toBeLessThanOrEqual(844);
+});
+
+test('focus lighting matches in both controls and restores the saved preference', async ({page}) => {
+  await seed(page, { ...initial, preferences: { ...initial.preferences, lampOn: false } });
+  await page.goto('/');
+  const lamp = page.locator('.footer-lamp');
+  await expect(lamp).toHaveAttribute('aria-pressed', 'false');
+  await page.getByRole('button', { name: '집중 타이머', exact: true }).click();
+  await page.getByRole('button', { name: '집중 시작' }).click();
+  await expect(lamp).toHaveAttribute('aria-pressed', 'true');
+  await expect(lamp).toBeDisabled();
+  await page.getByRole('button', { name: '방 설정' }).click();
+  const toggle = page.getByRole('switch', { name: /거실 스탠드/ });
+  await expect(toggle).toBeChecked();
+  await expect(toggle).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '타이머 초기화' }).click();
+  await expect(lamp).toHaveAttribute('aria-pressed', 'false');
+  await expect(lamp).toBeEnabled();
+  await page.getByRole('button', { name: '방 설정' }).click();
+  await expect(toggle).not.toBeChecked();
+});
+
+test('one retry loads the iframe API again after a blocked request', async ({ page }) => {
+  await seed(page);
+  await mockYouTube(page, true);
+  let requests = 0;
+  await page.route('https://www.youtube.com/iframe_api', route =>
+    ++requests === 1 ? route.abort() : route.fulfill({
+      contentType: 'application/javascript',
+      body: 'window.YT = window.mockAPI; window.onYouTubeIframeAPIReady()',
+    }),
+  );
+  await page.goto('/');
+  await page.getByRole('button', { name: '음악 재생', exact: true }).click();
+  const retry = page.getByRole('button', { name: '다시 시도' });
+  await expect(retry).toBeVisible({timeout: 16000});
+  await retry.click();
+  await expect(page.getByText('재생 중', {exact:true})).toBeVisible();
+  expect(requests).toBe(2);
 });

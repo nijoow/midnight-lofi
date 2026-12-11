@@ -21,7 +21,6 @@ export interface VintageRoomProps {
   camera: CameraView;
   cameraRevision: number;
   lampOn: boolean;
-  focusing: boolean;
   playing: boolean;
   reducedMotion: boolean;
   lowQuality: boolean;
@@ -154,9 +153,8 @@ function WindowLight({ mood }: { mood: Mood }) {
 }
 
 export default function VintageRoom(props: VintageRoomProps) {
-  const { mood, lampOn, focusing, playing, active, reducedMotion, lowQuality } =
+  const { mood, lampOn, playing, active, reducedMotion, lowQuality } =
     props;
-  const warm = lampOn || focusing;
   const animated = active && !reducedMotion && !lowQuality;
   return (
     <Canvas
@@ -177,7 +175,7 @@ export default function VintageRoom(props: VintageRoomProps) {
       <hemisphereLight args={['#a99584', '#1a0c06', 0.6]} />
       <directionalLight
         position={[3, 5, 2]}
-        intensity={warm ? 2 : 0.7}
+        intensity={lampOn ? 2 : 0.7}
         color={mood === 'sunset' ? '#ffbc7d' : '#edbd90'}
         castShadow={!lowQuality}
         shadow-mapSize={[1024, 1024]}
@@ -197,18 +195,18 @@ export default function VintageRoom(props: VintageRoomProps) {
       <pointLight
         position={[-0.45, 1, -2.5]}
         color="#ffc376"
-        intensity={warm ? 6 : 0}
+        intensity={lampOn ? 6 : 0}
         distance={5}
       />
       <pointLight
         position={[-0.45, 1, 2.5]}
         color="#ffc376"
-        intensity={warm ? 6 : 0}
+        intensity={lampOn ? 6 : 0}
         distance={5}
       />
       <Suspense fallback={null}>
         <Room />
-        <Furniture lampOn={warm} onLamp={props.onLamp} />
+        <Furniture lampOn={lampOn} onLamp={props.onLamp} />
         <VintageTelevision />
         <mesh
           rotation={[-Math.PI / 2, 0, 0]}

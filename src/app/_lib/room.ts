@@ -256,3 +256,11 @@ export function formatTime(seconds: number): string {
     String(value % 60).padStart(2, '0')
   );
 }
+
+export function roomLighting(saved: boolean, focusing: boolean) {
+  return {
+    on: focusing || saved,
+    automatic: focusing,
+    label: focusing ? '집중 중 자동 켜짐' : saved ? '스탠드 켜짐' : '스탠드 꺼짐',
+  };
+}

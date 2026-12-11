@@ -42,6 +42,28 @@ export function PlayerDock({
   };
   return (
     <section className="player-dock" aria-label="음악 플레이어">
+      {player.error && (
+        <div className="dock-recovery">
+          <p role="alert">
+            {player.error}{' '}
+            {track && (
+              <a
+                href={'https://www.youtube.com/watch?v=' + track.id}
+                target="_blank"
+                rel="noreferrer"
+              >
+                YouTube에서 열기 ↗
+              </a>
+            )}
+          </p>
+          <button className="secondary-button" onClick={player.play}>
+            다시 시도
+          </button>
+          <button className="primary-button" onClick={onLibrary}>
+            다른 음악 고르기
+          </button>
+        </div>
+      )}
       <div className="player-main">
         <div className="track-readout">
           <div className="now-playing-label">

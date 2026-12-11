@@ -1,5 +1,5 @@
 'use client';
-import type { Dispatch, SetStateAction } from 'react';
+import { useState, type Dispatch, type SetStateAction } from 'react';
 import { useYouTubePlayer } from './useYouTubePlayer';
 import {
   adjacentTrack,
@@ -17,54 +17,62 @@ export function usePlaylistPlayback(
   setRoom: Dispatch<SetStateAction<SavedRoom>>,
 ) {
   const preferences = room.preferences;
-  const currentTrack = room.playlist.find(track => track.id === room.currentId);
-  const player = useYouTubePlayer({
-    videoId: currentTrack?.id ?? null,
-    volume: preferences.volume,
-    muted: preferences.muted,
-    onEnded: () => {
-      const next = adjacentTrack(
-        room.playlist,
-        room.currentId,
-        1,
-        preferences.repeat,
-        true,
-      );
-      if (!next) return;
-      if (next === room.currentId) player.play();
-      else {
-        player.prepare();
-        setRoom(prev => ({ ...prev, currentId: next }));
-      }
-    },
-  });
-  const selectTrack = (id: string) => {
-    if (id === room.currentId) {
-      player.play();
-      return;
+  const [preview, setPreview] = useState<Track | null>(null);
+  const currentTrack =
+    preview ?? room.playlist.find(track => track.id === room.currentId);
+  const adjacent = (direction: -1 | 1, ended = false) => {
+    if (preview) {
+      if (ended && preferences.repeat === 'one') return preview.id;
+      if (ended && preferences.repeat === 'off') return null;
+      return room.playlist.at(direction === 1 ? 0 : -1)?.id ?? null;
     }
-    player.prepare();
-    setRoom(prev => ({
-      ...prev,
-      currentId: prev.playlist.some(track => track.id === id)
-        ? id
-        : prev.currentId,
-    }));
-  };
-  const navigateTrack = (direction: -1 | 1) => {
-    const id = adjacentTrack(
+    return adjacentTrack(
       room.playlist,
       room.currentId,
       direction,
       preferences.repeat,
+      ended,
     );
-    if (id) selectTrack(id);
   };
+  const player = useYouTubePlayer({
+    videoId: currentTrack?.id ?? null,
+    volume: preferences.volume,
+    muted: preferences.muted,
+    onEnded: () => navigateTrack(1, true),
+  });
+  function selectTrack(track: Track) {
+    if (track.id === currentTrack?.id) {
+      player.play();
+      return;
+    }
+    player.prepare();
+    if (room.playlist.some(saved => saved.id === track.id)) {
+      setPreview(null);
+      setRoom(prev => ({ ...prev, currentId: track.id }));
+    } else {
+      setPreview(track);
+    }
+  }
+  function navigateTrack(direction: -1 | 1, ended = false) {
+    const id = adjacent(direction, ended);
+    if (id && id === currentTrack?.id) player.play();
+    else {
+      const track = room.playlist.find(saved => saved.id === id);
+      if (track) selectTrack(track);
+    }
+  }
   const addTrack = (track: Track) => {
     if (!canAddTrack(room.playlist, track.id)) return false;
-    setRoom(prev => appendTrack(prev, track));
+    if (preview?.id === track.id) {
+      setPreview(null);
+      setRoom(prev => ({ ...appendTrack(prev, track), currentId: track.id }));
+    } else {
+      setRoom(prev => appendTrack(prev, track));
+    }
     return true;
   };
+  const previous = adjacent(-1);
+  const next = adjacent(1);
   return {
     currentTrack,
     player,
@@ -72,7 +80,7 @@ export function usePlaylistPlayback(
     navigateTrack,
     addTrack,
     removeTrack: (id: string) => {
-      if (id === room.currentId) player.pause();
+      if (id === currentTrack?.id) player.pause();
       setRoom(prev => removeTrack(prev, id));
     },
     moveTrack: (id: string, direction: -1 | 1) =>
@@ -80,11 +88,7 @@ export function usePlaylistPlayback(
         ...prev,
         playlist: moveTrack(prev.playlist, id, direction),
       })),
-    canPrevious:
-      room.playlist.length > 1 &&
-      !!adjacentTrack(room.playlist, room.currentId, -1, preferences.repeat),
-    canNext:
-      room.playlist.length > 1 &&
-      !!adjacentTrack(room.playlist, room.currentId, 1, preferences.repeat),
+    canPrevious: !!previous && previous !== currentTrack?.id,
+    canNext: !!next && next !== currentTrack?.id,
   };
 }

@@ -65,21 +65,7 @@ export function PlayerScreen({
         {player.error && (
           <div className="player-error">
             <Icon name="music" size={24} />
-            <p>{player.error}</p>
-            <div>
-              <button className="secondary-button" onClick={player.play}>
-                다시 시도
-              </button>
-              {track && (
-                <a
-                  href={'https://www.youtube.com/watch?v=' + track.id}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  YouTube에서 열기 ↗
-                </a>
-              )}
-            </div>
+            <span>연결 실패</span>
           </div>
         )}
         {player.status === 'loading' && (

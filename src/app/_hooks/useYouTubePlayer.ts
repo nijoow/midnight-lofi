@@ -67,8 +67,9 @@ export function useYouTubePlayer({
   }, []);
   const prepare = useCallback(() => {
     wantsPlayback.current = true;
+    if (activated && !ref.current && status === 'error') setAttempt(prev => prev + 1);
     setActivated(true);
-  }, []);
+  }, [activated, status]);
   const play = useCallback(() => {
     if (!videoId) return;
     wantsPlayback.current = true;
@@ -120,7 +121,7 @@ export function useYouTubePlayer({
     wantsPlayback.current = false;
     setError(
       [100, 101, 150].includes(event.data)
-        ? '이 영상은 여기에서 재생할 수 없어요. 다른 음악을 선택하거나 YouTube에서 열어 주세요.'
+        ? '이 영상은 여기에서 재생할 수 없어요. 다른 음악을 선택해 주세요.'
         : '영상을 불러오지 못했어요. 다시 시도하거나 다른 음악을 선택해 주세요.',
     );
   }, []);

@@ -1,5 +1,6 @@
 import {
   MOODS,
+  type roomLighting,
   type Mood,
   type CameraView,
   type Preferences,
@@ -12,6 +13,8 @@ export function RoomSettings({
   onClose,
   preferences,
   onChange,
+  lighting,
+  onLamp,
   sleep,
   onCamera,
 }: {
@@ -19,6 +22,8 @@ export function RoomSettings({
   onClose: () => void;
   preferences: Preferences;
   onChange: (patch: Partial<Preferences>) => void;
+  lighting: ReturnType<typeof roomLighting>;
+  onLamp: () => void;
   sleep: ReturnType<typeof useSleepTimer>;
   onCamera: (camera: CameraView) => void;
 }) {
@@ -120,13 +125,14 @@ export function RoomSettings({
         <label className="setting-toggle">
           <span>
             <strong>거실 스탠드</strong>
-            <small>집중 타이머가 실행 중이면 자동으로 켜져요.</small>
+            <small>{lighting.label}</small>
           </span>
           <input
             type="checkbox"
             role="switch"
-            checked={preferences.lampOn}
-            onChange={e => onChange({ lampOn: e.target.checked })}
+            checked={lighting.on}
+            disabled={lighting.automatic}
+            onChange={onLamp}
           />
         </label>
         <div className="setting-section">

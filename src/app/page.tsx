@@ -13,7 +13,7 @@ import { useRoomState } from './_hooks/useRoomState';
 import { useFocusTimer } from './_hooks/useFocusTimer';
 import { usePlaylistPlayback } from './_hooks/usePlaylistPlayback';
 import { useSleepTimer } from './_hooks/useSleepTimer';
-import { MOODS, formatTime } from './_lib/room';
+import { MOODS, formatTime, roomLighting } from './_lib/room';
 
 export default function Home() {
   const {
@@ -40,14 +40,10 @@ export default function Home() {
     setNotice('취침 예약 시간이 되어 음악을 멈췄어요.');
   });
   const openMusic = useCallback(() => setPanel('music'), []);
-  const toggleLamp = useCallback(
-    () =>
-      setRoom(prev => ({
-        ...prev,
-        preferences: { ...prev.preferences, lampOn: !prev.preferences.lampOn },
-      })),
-    [setRoom],
-  );
+  const lighting = roomLighting(preferences.lampOn, focus.focusing);
+  const toggleLamp = () => {
+    if (!lighting.automatic) updatePreferences({ lampOn: !lighting.on });
+  };
   const focusClock = useCallback(() => setFocusOpen(true), []);
   useEffect(() => {
     if (focusOpen) document.getElementById('focus-start')?.focus();
@@ -99,10 +95,7 @@ export default function Home() {
             midnight <em>lofi</em>
           </span>
         </Link>
-        <div className="room-caption">
-
-          {MOODS[preferences.mood].label}
-        </div>
+        <div className="room-caption">{MOODS[preferences.mood].label}</div>
         <div className="header-actions">
           <button
             className={'icon-button' + (focusOpen ? ' selected' : '')}
@@ -138,8 +131,7 @@ export default function Home() {
               mood={preferences.mood}
               camera={preferences.camera}
               cameraRevision={cameraRevision}
-              lampOn={preferences.lampOn}
-              focusing={focus.focusing}
+              lampOn={lighting.on}
               playing={player.status === 'playing'}
               reducedMotion={reducedMotion}
               lowQuality={preferences.quality === 'low'}
@@ -179,54 +171,67 @@ export default function Home() {
         </div>
         <FocusPanel focus={focus} />
       </aside>
-      <PlayerDock
-        track={currentTrack}
-        player={player}
-        volume={preferences.volume}
-        muted={preferences.muted}
-        repeat={preferences.repeat}
-        onVolume={volume =>
-          updatePreferences({ volume, ...(volume > 0 ? { muted: false } : {}) })
-        }
-        onMute={() => updatePreferences({ muted: !preferences.muted })}
-        onRepeat={() =>
-          updatePreferences({
-            repeat:
-              preferences.repeat === 'off'
-                ? 'all'
-                : preferences.repeat === 'all'
-                  ? 'one'
-                  : 'off',
-          })
-        }
-        onPrevious={() => playback.navigateTrack(-1)}
-        onNext={() => playback.navigateTrack(1)}
-        canPrevious={playback.canPrevious}
-        canNext={playback.canNext}
-        onLibrary={openMusic}
-      />
-      <footer className="app-footer">
-        <span>
-          {preferences.mode === '3d'
-            ? '드래그로 방 둘러보기'
-            : '가벼운 2D 감상실'}
-        </span>
-        {(storageUnavailable || sleep.deadline) && (
+      <div className="player-area">
+        <footer className="app-footer">
           <span>
-            {storageUnavailable ? '설정을 저장할 수 없어요' : ''}
-            {storageUnavailable && sleep.deadline ? ' · ' : ''}
-            {sleep.deadline ? sleep.minutes + '분 뒤 음악 종료' : ''}
+            {preferences.mode === '3d'
+              ? '드래그로 방 둘러보기'
+              : '가벼운 2D 감상실'}
           </span>
-        )}
-        <button onClick={() => setPanel('help')} className="text-button">
-          사용법
-        </button>
-      </footer>
+          {(storageUnavailable || sleep.deadline) && (
+            <span>
+              {storageUnavailable ? '설정을 저장할 수 없어요' : ''}
+              {storageUnavailable && sleep.deadline ? ' · ' : ''}
+              {sleep.deadline ? sleep.minutes + '분 뒤 음악 종료' : ''}
+            </span>
+          )}
+          <button
+            className="footer-lamp"
+            aria-pressed={lighting.on}
+            disabled={lighting.automatic}
+            onClick={toggleLamp}
+          >
+            <Icon name="lamp" size={16} /> {lighting.label}
+          </button>
+          <button onClick={() => setPanel('help')} className="text-button">
+            사용법
+          </button>
+        </footer>
+        <PlayerDock
+          track={currentTrack}
+          player={player}
+          volume={preferences.volume}
+          muted={preferences.muted}
+          repeat={preferences.repeat}
+          onVolume={volume =>
+            updatePreferences({
+              volume,
+              ...(volume > 0 ? { muted: false } : {}),
+            })
+          }
+          onMute={() => updatePreferences({ muted: !preferences.muted })}
+          onRepeat={() =>
+            updatePreferences({
+              repeat:
+                preferences.repeat === 'off'
+                  ? 'all'
+                  : preferences.repeat === 'all'
+                    ? 'one'
+                    : 'off',
+            })
+          }
+          onPrevious={() => playback.navigateTrack(-1)}
+          onNext={() => playback.navigateTrack(1)}
+          canPrevious={playback.canPrevious}
+          canNext={playback.canNext}
+          onLibrary={openMusic}
+        />
+      </div>
       <MusicLibrary
         open={panel === 'music'}
         onClose={() => setPanel(null)}
         playlist={room.playlist}
-        currentId={room.currentId}
+        currentId={currentTrack?.id ?? null}
         onAdd={playback.addTrack}
         onSelect={playback.selectTrack}
         onRemove={playback.removeTrack}
@@ -237,6 +242,8 @@ export default function Home() {
         onClose={() => setPanel(null)}
         preferences={preferences}
         onChange={updatePreferences}
+        lighting={lighting}
+        onLamp={toggleLamp}
         sleep={sleep}
         onCamera={camera => {
           updatePreferences({ camera });
