@@ -397,9 +397,18 @@ test('the original CRT keeps the same playing iframe through camera and 2D fallb
   );
   await page.mouse.move(160, 260);
   await page.mouse.wheel(0, -500);
-  await expect
-    .poll(() => screen.evaluate(element => element.style.transform))
-    .not.toBe(originalTransform);
+  // Wait in the browser so WebGL rendering cannot stall locator round trips.
+  await page.waitForFunction(
+    previousTransform => {
+      const projectedScreen = document.querySelector<HTMLElement>(
+        '.tv-screen[data-projected="true"]',
+      );
+      const transform = projectedScreen?.style.transform;
+      return transform?.startsWith('matrix3d(') && transform !== previousTransform;
+    },
+    originalTransform,
+    { timeout: 5000 },
+  );
   await page.getByRole('button', { name: '방 설정', exact: true }).click();
   await page
     .getByRole('button', { name: '2D 보기', exact: true })
