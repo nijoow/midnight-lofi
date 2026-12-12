@@ -36,13 +36,14 @@ test('restores bounded valid data and falls back safely for corrupt or incompati
   const value = restoreRoom(
     JSON.stringify({
       ...DEFAULT_ROOM,
-      preferences: { volume: 900, mood: 'invalid' },
+      preferences: { volume: 900, mood: 'invalid', camera: 'tv' },
       playlist: [a, a, { id: 'bad', title: 'invalid' }, b],
       currentId: 'gone',
     }),
   )!;
   assert.deepEqual(value.playlist, [a, b]);
   assert.equal(value.currentId, a.id);
+  assert.equal('camera' in value.preferences, false);
   assert.equal(value.preferences.volume, 100);
   assert.equal(value.preferences.mood, 'rain');
   const empty = restoreRoom(
@@ -81,4 +82,13 @@ test('adding tracks preserves selection, rejects duplicates and caps the queue',
   const full = { ...first, playlist: Array.from({ length: MAX_PLAYLIST_TRACKS }, (_, i) => ({ id: String(i).padStart(11, '0'), title: 'Track ' + i })) };
   assert.equal(canAddTrack(full.playlist, a.id), false);
   assert.equal(appendTrack(full, a), full);
+});
+
+test('new rooms start with the original 레파레미 track', () => {
+  assert.equal(DEFAULT_ROOM.currentId, 'W6eCLgTC-64');
+  assert.deepEqual(DEFAULT_ROOM.playlist, [{
+    id: 'W6eCLgTC-64',
+    title: '온기가 머무는 순간 · 로파이 재즈',
+    channel: '레파레미',
+  }]);
 });

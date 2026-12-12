@@ -74,7 +74,7 @@ export function createSearchHandler({
       return NextResponse.json(
         {
           error:
-            '검색을 잠시 사용할 수 없어요. 추천 음악이나 YouTube 링크로 음악을 담아주세요.',
+            '검색을 잠시 사용할 수 없어요. 영상 링크로 음악을 담아 주세요.',
         },
         { status: 503 },
       );

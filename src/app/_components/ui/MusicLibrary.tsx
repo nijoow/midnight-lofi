@@ -1,14 +1,15 @@
 'use client';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   MAX_PLAYLIST_TRACKS,
-  RECOMMENDATIONS,
   parseVideoId,
   type Track,
 } from '../../_lib/room';
 import { useYouTubeSearch } from '../../_hooks/useYouTubeSearch';
 import { Dialog } from './Dialog';
 import { Icon } from './Icon';
+import { nextLibraryTab } from '../../_lib/library-tabs';
+
 export function MusicLibrary({
   open,
   onClose,
@@ -24,41 +25,51 @@ export function MusicLibrary({
   playlist: Track[];
   currentId: string | null;
   onAdd: (track: Track) => boolean;
-  onSelect: (id: string) => void;
+  onSelect: (track: Track) => void;
   onRemove: (id: string) => void;
   onMove: (id: string, direction: -1 | 1) => void;
 }) {
-  const [tab, setTab] = useState<'discover' | 'queue' | 'search'>('discover');
+  const [tab, setTab] = useState<'queue' | 'search'>('queue');
+  const tabs = [
+    { id: 'queue', label: '내 목록 · ' + playlist.length },
+    { id: 'search', label: 'YouTube 검색' },
+  ] as const;
+  const tabButtons = useRef<(HTMLButtonElement | null)[]>([]);
   const [url, setUrl] = useState('');
+  const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
   const search = useYouTubeSearch();
-  const add = (track: Track) =>
+  const add = (track: Track) => {
+    const saved = onAdd(track);
     setMessage(
-      onAdd(track)
+      saved
         ? '내 재생목록에 담았어요.'
         : playlist.some(t => t.id === track.id)
           ? '이미 담겨 있는 음악이에요.'
           : `재생목록에는 최대 ${MAX_PLAYLIST_TRACKS}개까지 담을 수 있어요.`,
     );
-  const tracks =
-    tab === 'discover'
-      ? RECOMMENDATIONS
-      : tab === 'queue'
-        ? playlist
-        : search.items;
+    return saved;
+  };
+  const tracks = tab === 'queue' ? playlist : search.items;
   return (
     <Dialog open={open} onClose={onClose} title="음악">
       <div className="library-tabs" role="tablist" aria-label="음악 목록">
-        {(
-          [
-            { id: 'discover', label: '추천 음악' },
-            { id: 'queue', label: '내 목록 · ' + playlist.length },
-            { id: 'search', label: 'YouTube 검색' },
-          ] as const
-        ).map(t => (
+        {tabs.map((t, index) => (
           <button
             key={t.id}
             role="tab"
+            ref={button => {
+              tabButtons.current[index] = button;
+            }}
+            tabIndex={tab === t.id ? 0 : -1}
+            onKeyDown={event => {
+              const target = nextLibraryTab(index, event.key, tabs.length);
+              if (target === null) return;
+              event.preventDefault();
+              setTab(tabs[target].id);
+              setMessage('');
+              tabButtons.current[target]?.focus();
+            }}
             aria-selected={tab === t.id}
             aria-controls="library-content"
             onClick={() => {
@@ -74,19 +85,9 @@ export function MusicLibrary({
         className="library-body"
         id="library-content"
         role="tabpanel"
-        aria-label={
-          tab === 'queue'
-            ? '내 재생목록'
-            : tab === 'search'
-              ? 'YouTube 검색 결과'
-              : '추천 음악'
-        }
+        aria-label={tab === 'queue' ? '내 재생목록' : 'YouTube 검색 결과'}
       >
-        {tab === 'discover' && (
-          <p className="library-intro">
-            곡을 눌러 재생하거나 + 버튼으로 목록에 추가하세요.
-          </p>
-        )}
+
         {tab === 'search' && (
           <form
             className="search-form"
@@ -152,7 +153,7 @@ export function MusicLibrary({
             <Icon name="music" size={30} />
             목록이 비어 있어요.
             <br />
-            추천 음악이나 YouTube 링크로 추가해 주세요.
+            YouTube 검색이나 영상 링크로 추가해 주세요.
           </p>
         )}
         <ol className="track-list">
@@ -169,13 +170,8 @@ export function MusicLibrary({
                 <button
                   className="track-title"
                   onClick={() => {
-                    if (added || onAdd(track)) {
-                      onSelect(track.id);
-                      onClose();
-                    } else
-                      setMessage(
-                        '목록에서 음악을 하나 비운 뒤 다시 담아주세요.',
-                      );
+                    onSelect(track);
+                    onClose();
                   }}
                   aria-label={track.title + ' 재생'}
                 >
@@ -247,12 +243,15 @@ export function MusicLibrary({
               setMessage('올바른 YouTube 영상 링크를 입력해 주세요.');
               return;
             }
-            add({
+            const saved = add({
               id,
-              title: 'YouTube · ' + id,
+              title: title.trim() || 'YouTube · ' + id,
               channel: '링크로 추가한 음악',
             });
-            setUrl('');
+            if (saved) {
+              setUrl('');
+              setTitle('');
+            }
           }}
         >
           <label htmlFor="youtube-url">
@@ -276,10 +275,18 @@ export function MusicLibrary({
               <Icon name="plus" />
             </button>
           </div>
+          <label htmlFor="link-title">곡 이름 (선택)</label>
+          <input
+            id="link-title"
+            type="text"
+            value={title}
+            maxLength={500}
+            onChange={event => setTitle(event.target.value)}
+          />
         </form>
       </div>
       <footer className="library-footer" role="status">
-        {message || '음악과 목록은 이 브라우저에 저장돼요.'}
+        {message || '내 목록에 담은 음악은 이 브라우저에 저장돼요.'}
       </footer>
     </Dialog>
   );

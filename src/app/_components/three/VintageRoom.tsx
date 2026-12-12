@@ -7,21 +7,21 @@ import {
   type RefObject,
 } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { OrbitControls, Sparkles } from '@react-three/drei';
-import { Vector3, type PerspectiveCamera } from 'three';
-import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
+import { Sparkles } from '@react-three/drei';
+import { Vector3, Spherical, MathUtils } from 'three';
 import { VintageTelevision } from './VintageTelevision';
 import Room from './Room';
 import { Furniture } from './Furniture';
 import { projectTVScreen } from '../../_lib/screen-projection';
-import type { CameraView, Mood } from '../../_lib/room';
+import type { Mood } from '../../_lib/room';
 
 export interface VintageRoomProps {
   mood: Mood;
-  camera: CameraView;
+  interactive: boolean;
+  onViewChanged: (changed: boolean) => void;
+  onReset: () => void;
   cameraRevision: number;
   lampOn: boolean;
-  focusing: boolean;
   playing: boolean;
   reducedMotion: boolean;
   lowQuality: boolean;
@@ -58,45 +58,115 @@ function ScreenProjection({ screenRef }: Pick<VintageRoomProps, 'screenRef'>) {
   return null;
 }
 
-function CameraRig({ view, revision }: { view: CameraView; revision: number }) {
-  const controls = useRef<OrbitControlsImpl>(null);
-  const { camera, size, invalidate } = useThree();
+const lookAt = new Vector3(0, -0.12, 0);
+
+function CameraRig({ interactive, cameraRevision, onViewChanged, onReset }: Pick<
+  VintageRoomProps, 'interactive' | 'cameraRevision' | 'onViewChanged' | 'onReset'
+>) {
+  const { camera, gl, size, invalidate } = useThree();
+  const home = useRef(new Spherical());
+  const current = useRef(new Spherical());
+  const goal = useRef(new Spherical());
+  const changed = useRef(false);
+
   useLayoutEffect(() => {
-    const camera3d = camera as PerspectiveCamera;
-    // Preserve the original +X view; pull back on narrow screens to fit the CRT.
-    const portrait = size.width < 700;
-    const distance = portrait
-      ? Math.max(5.1, 4.3 / (size.width / size.height))
-      : 4.3;
-    const target = new Vector3(0, -0.12, 0);
-    const positions: Record<CameraView, [number, number, number]> = {
-      room: [distance, portrait ? distance * 0.16 : 0.65, distance * 0.36],
-      desk: [distance * 1.12, 1.2, distance * 0.55],
-      tv: [distance * 0.92, 0.08, 0.08],
-    };
-    camera3d.position.set(...positions[view]);
-    camera3d.fov = 48;
-    camera3d.lookAt(target);
-    camera3d.updateProjectionMatrix();
-    if (controls.current) {
-      controls.current.target.copy(target);
-      controls.current.update();
-    }
+    const radius = Math.max(5.4, 3.8 * size.height / size.width);
+    home.current.set(radius, 1.38, 1.36);
+    // Keep even a narrow portrait camera between the two side walls.
+    home.current.theta = Math.max(1.36, Math.acos(Math.min(1, 2 / radius)));
+    current.current.copy(home.current);
+    goal.current.copy(home.current);
+    camera.position.setFromSpherical(current.current).add(lookAt);
+    camera.lookAt(lookAt);
+    changed.current = false;
+    onViewChanged(false);
     invalidate();
-  }, [camera, view, revision, size.width, size.height, invalidate]);
-  return (
-    <OrbitControls
-      ref={controls}
-      makeDefault
-      enablePan={false}
-      enableZoom={false}
-      enableDamping={false}
-      minPolarAngle={Math.PI * 0.35}
-      maxPolarAngle={Math.PI * 0.52}
-      minAzimuthAngle={Math.PI * 0.32}
-      maxAzimuthAngle={Math.PI * 0.62}
-    />
-  );
+  }, [camera, size.width, size.height, invalidate, onViewChanged]);
+
+  useEffect(() => {
+    goal.current.copy(home.current);
+    invalidate();
+  }, [cameraRevision, invalidate]);
+
+  useEffect(() => {
+    if (!interactive) return;
+    const canvas = gl.domElement;
+    const pointers = new Map<number, { x: number; y: number }>();
+    const separation = () => {
+      const [a, b] = [...pointers.values()];
+      return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+    };
+    const zoom = (ratio: number) => {
+      const next = goal.current;
+      next.radius = MathUtils.clamp(next.radius * ratio, home.current.radius * 0.53, home.current.radius);
+      invalidate();
+    };
+    const wheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? size.height : 1;
+      zoom(Math.exp(MathUtils.clamp(event.deltaY * unit * 0.0016, -1, 1)));
+    };
+    const down = (event: PointerEvent) => {
+      if (event.button !== 0) return;
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      canvas.setPointerCapture(event.pointerId);
+    };
+    const move = (event: PointerEvent) => {
+      const prev = pointers.get(event.pointerId);
+      if (!prev) return;
+      const before = separation();
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (pointers.size === 2) {
+        const after = separation();
+        if (before && after) zoom(before / after);
+      } else if (pointers.size === 1) {
+        const next = goal.current;
+        const angle = Math.asin(Math.min(0.54, 3.45 / home.current.radius));
+        next.theta = MathUtils.clamp(next.theta - (event.clientX - prev.x) * 0.005, Math.PI / 2 - angle, Math.PI / 2 + angle);
+        next.phi = MathUtils.clamp(next.phi - (event.clientY - prev.y) * 0.005, 1.19, 1.62);
+        invalidate();
+      }
+    };
+    const up = (event: PointerEvent) => { pointers.delete(event.pointerId); };
+    canvas.addEventListener('wheel', wheel, { passive: false });
+    canvas.addEventListener('pointerdown', down);
+    canvas.addEventListener('pointermove', move);
+    canvas.addEventListener('lostpointercapture', up);
+    canvas.addEventListener('pointerup', up);
+    canvas.addEventListener('pointercancel', up);
+    canvas.addEventListener('dblclick', onReset);
+    return () => {
+      canvas.removeEventListener('wheel', wheel);
+      canvas.removeEventListener('pointerdown', down);
+      canvas.removeEventListener('pointermove', move);
+      canvas.removeEventListener('lostpointercapture', up);
+      canvas.removeEventListener('pointerup', up);
+      canvas.removeEventListener('pointercancel', up);
+      canvas.removeEventListener('dblclick', onReset);
+    };
+  }, [gl, interactive, invalidate, onReset, size.height]);
+
+  useFrame((_, dt) => {
+    const pose = current.current;
+    let moving = false;
+    for (const key of ['radius', 'theta', 'phi'] as const) {
+      const dest = goal.current[key];
+      if (Math.abs(pose[key] - dest) > 0.0001) {
+        pose[key] = MathUtils.damp(pose[key], dest, 12, Math.min(dt, 0.1));
+        moving = true;
+      } else pose[key] = dest;
+    }
+    camera.position.setFromSpherical(pose).add(lookAt);
+    camera.lookAt(lookAt);
+    const away = Math.abs(pose.radius / home.current.radius - 1) > 0.018 ||
+      Math.abs(pose.theta - home.current.theta) > 0.02 || Math.abs(pose.phi - home.current.phi) > 0.02;
+    if (away !== changed.current) {
+      changed.current = away;
+      onViewChanged(away);
+    }
+    if (moving) invalidate();
+  }, -1);
+  return null;
 }
 
 function ContextGuard({ onFailure }: { onFailure: () => void }) {
@@ -154,9 +224,8 @@ function WindowLight({ mood }: { mood: Mood }) {
 }
 
 export default function VintageRoom(props: VintageRoomProps) {
-  const { mood, lampOn, focusing, playing, active, reducedMotion, lowQuality } =
+  const { mood, lampOn, playing, active, reducedMotion, lowQuality } =
     props;
-  const warm = lampOn || focusing;
   const animated = active && !reducedMotion && !lowQuality;
   return (
     <Canvas
@@ -177,7 +246,7 @@ export default function VintageRoom(props: VintageRoomProps) {
       <hemisphereLight args={['#a99584', '#1a0c06', 0.6]} />
       <directionalLight
         position={[3, 5, 2]}
-        intensity={warm ? 2 : 0.7}
+        intensity={lampOn ? 2 : 0.7}
         color={mood === 'sunset' ? '#ffbc7d' : '#edbd90'}
         castShadow={!lowQuality}
         shadow-mapSize={[1024, 1024]}
@@ -195,20 +264,20 @@ export default function VintageRoom(props: VintageRoomProps) {
         decay={2}
       />
       <pointLight
-        position={[-0.45, 1, -2.5]}
+        position={[-0.45, 1, -3.25]}
         color="#ffc376"
-        intensity={warm ? 6 : 0}
+        intensity={lampOn ? 6 : 0}
         distance={5}
       />
       <pointLight
         position={[-0.45, 1, 2.5]}
         color="#ffc376"
-        intensity={warm ? 6 : 0}
+        intensity={lampOn ? 6 : 0}
         distance={5}
       />
       <Suspense fallback={null}>
         <Room />
-        <Furniture lampOn={warm} onLamp={props.onLamp} />
+        <Furniture lampOn={lampOn} onLamp={props.onLamp} />
         <VintageTelevision />
         <mesh
           rotation={[-Math.PI / 2, 0, 0]}
@@ -244,7 +313,7 @@ export default function VintageRoom(props: VintageRoomProps) {
         )}
         <ScreenProjection screenRef={props.screenRef} />
       </Suspense>
-      <CameraRig view={props.camera} revision={props.cameraRevision} />
+      <CameraRig {...props} />
       <ContextGuard onFailure={props.onFailure} />
     </Canvas>
   );

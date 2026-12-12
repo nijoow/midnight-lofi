@@ -1,5 +1,4 @@
 export type Mood = 'rain' | 'night' | 'sunset';
-export type CameraView = 'room' | 'desk' | 'tv';
 export type RepeatMode = 'off' | 'all' | 'one';
 export interface Track {
   id: string;
@@ -8,7 +7,6 @@ export interface Track {
 }
 export interface Preferences {
   mood: Mood;
-  camera: CameraView;
   lampOn: boolean;
   quality: 'balanced' | 'low';
   mode: '3d' | '2d';
@@ -73,22 +71,13 @@ export const MOODS = {
     background: string;
   }
 >;
-export const RECOMMENDATIONS: Track[] = [
-  { id: 'W6eCLgTC-64', title: '온기가 머무는 순간 · 로파이 재즈' },
-  {
-    id: 'jfKfPfyJRdk',
-    title: 'lofi hip hop radio · beats to relax/study to',
-    channel: 'Lofi Girl',
-  },
-  {
-    id: 'rUxyKA_-grg',
-    title: 'synthwave radio · beats to chill/game to',
-    channel: 'Lofi Girl',
-  },
-];
+export const DEFAULT_TRACK: Track = {
+  id: 'W6eCLgTC-64',
+  title: '온기가 머무는 순간 · 로파이 재즈',
+  channel: '레파레미',
+};
 export const DEFAULT_PREFERENCES: Preferences = {
   mood: 'rain',
-  camera: 'room',
   lampOn: true,
   quality: 'balanced',
   mode: '3d',
@@ -100,8 +89,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
 export const DEFAULT_ROOM: SavedRoom = {
   version: 1,
   preferences: DEFAULT_PREFERENCES,
-  playlist: [RECOMMENDATIONS[0]],
-  currentId: RECOMMENDATIONS[0].id,
+  playlist: [DEFAULT_TRACK],
+  currentId: DEFAULT_TRACK.id,
 };
 const VIDEO_ID = /^[a-zA-Z0-9_-]{11}$/;
 export function parseVideoId(value: string): string | null {
@@ -170,7 +159,6 @@ export function restoreRoom(raw: string | null): SavedRoom | null {
     const p = data.preferences || {};
     const preferences: Preferences = {
       mood: ['rain', 'night', 'sunset'].includes(p.mood) ? p.mood : 'rain',
-      camera: ['room', 'desk', 'tv'].includes(p.camera) ? p.camera : 'room',
       quality: p.quality === 'low' ? 'low' : 'balanced',
       mode: p.mode === '2d' ? '2d' : '3d',
       lampOn: typeof p.lampOn === 'boolean' ? p.lampOn : true,
@@ -255,4 +243,12 @@ export function formatTime(seconds: number): string {
     ':' +
     String(value % 60).padStart(2, '0')
   );
+}
+
+export function roomLighting(saved: boolean, focusing: boolean) {
+  return {
+    on: focusing || saved,
+    automatic: focusing,
+    label: focusing ? '집중 중 자동 켜짐' : saved ? '스탠드 켜짐' : '스탠드 꺼짐',
+  };
 }
