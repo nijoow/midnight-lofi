@@ -16,11 +16,13 @@ const OPTIONS = {
 };
 export function PlayerScreen({
   track,
+  channelLabel,
   player,
   onLibrary,
   screenRef,
 }: {
   track: Track | undefined;
+  channelLabel: string;
   player: ReturnType<typeof useYouTubePlayer>;
   onLibrary: () => void;
   screenRef: RefObject<HTMLDivElement | null>;
@@ -46,7 +48,7 @@ export function PlayerScreen({
             onClick={track ? player.play : onLibrary}
             aria-label={track ? '음악 켜기' : '첫 음악 고르기'}
           >
-            <span className="crt-channel">CH 01</span>
+            <span className="crt-channel">CH {channelLabel}</span>
             <strong className="crt-track">
               {track?.title || '선택한 음악 없음'}
             </strong>
