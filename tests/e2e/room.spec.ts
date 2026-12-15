@@ -632,3 +632,282 @@ test('library tabs follow keyboard focus and free timing hides the deadline bar'
   await page.getByRole('button', { name: '자유', exact: true }).click();
   await expect(page.locator('.timer-progress')).toHaveCount(0);
 });
+
+for (const touch of [false, true]) {
+  test(`physical lamps and dials drive the room and player with ${touch ? 'touch' : 'mouse'}`, async ({
+    browser,
+    baseURL,
+  }) => {
+    // Desktop SwiftShader spends more time processing pointer moves and
+    // rebuilding the 3D scene across reloads. Keep assertion deadlines intact.
+    test.setTimeout(touch ? 60_000 : 90_000);
+    const context = await browser.newContext({
+      baseURL,
+      viewport: touch
+        ? { width: 390, height: 844 }
+        : { width: 1280, height: 900 },
+      hasTouch: touch,
+      reducedMotion: 'reduce',
+    });
+    try {
+      const page = await context.newPage();
+      const second = { id: 'abcdefghijk', title: '새벽 산책' };
+      await seed(page, {
+        ...DEFAULT_ROOM,
+        preferences: { ...DEFAULT_ROOM.preferences, quality: 'low' },
+        playlist: [
+          ...DEFAULT_ROOM.playlist,
+          second,
+          { id: 'bcdefghijkl', title: '창가의 재즈' },
+          { id: 'cdefghijklm', title: '늦은 밤' },
+          { id: 'defghijklmn', title: '마지막 곡' },
+        ],
+      });
+      await mockYouTube(page);
+      await page.goto('/');
+      const screen = page.locator('.tv-screen[data-projected="true"]');
+      await expect(screen).toBeVisible({ timeout: 20000 });
+      const view = await screen.evaluate(e => e.style.transform);
+      const canvas = await page.locator('canvas').boundingBox();
+      if (!canvas) throw new Error('Missing canvas');
+      // Project measured positions on the actual model into the home camera.
+      const { PerspectiveCamera, Vector3, Spherical } = await import('three');
+      const { width, height } = canvas;
+      const radius = Math.max(5.4, (3.8 * height) / width);
+      const camera = new PerspectiveCamera(48, width / height, 0.1, 40);
+      camera.position.setFromSpherical(
+        new Spherical(
+          radius,
+          1.38,
+          Math.max(1.36, Math.acos(Math.min(1, 2 / radius))),
+        ),
+      );
+      camera.position.y -= 0.12;
+      camera.lookAt(0, -0.12, 0);
+      camera.updateMatrixWorld();
+      const project = (x: number, y: number, z: number) => {
+        const v = new Vector3(x, y, z).project(camera);
+        return {
+          x: canvas.x + ((v.x + 1) * width) / 2,
+          y: canvas.y + ((1 - v.y) * height) / 2,
+        };
+      };
+      const click = async (p: { x: number; y: number }) =>
+        touch ? page.touchscreen.tap(p.x, p.y) : page.mouse.click(p.x, p.y);
+      const saved = () =>
+        page.evaluate(
+          key => JSON.parse(localStorage.getItem(key)!),
+          STORAGE_KEY,
+        );
+      await click(project(-0.78, touch ? 1.51 : 0.96, touch ? 1.39 : 2.5));
+      await expect
+        .poll(async () => (await saved()).preferences.lampOn)
+        .toBe(false);
+      expect((await saved()).preferences.rightLampOn).toBe(true);
+      await click(project(-0.78, touch ? 1.51 : 0.96, touch ? -1.36 : -3.05));
+      await expect(page.locator('.footer-lamp').first()).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
+      await page.locator('.footer-lamp').first().click();
+      await page
+        .getByRole('button', { name: '음악 켜기', exact: true })
+        .click();
+      await expect(page.getByText('재생 중', { exact: true })).toBeVisible();
+      await page
+        .locator('iframe')
+        .evaluate(e => e.setAttribute('data-original', 'true'));
+      const readout = page.locator('.dial-readout');
+      const actualVolume = () =>
+        page.evaluate(
+          () =>
+            (window as unknown as { __player: { volume: number } }).__player
+              .volume,
+        );
+      const actualMute = () =>
+        page.evaluate(
+          () =>
+            (window as unknown as { __player: { muted: boolean } }).__player
+              .muted,
+        );
+      const cdp = await context.newCDPSession(page);
+      type Point = { x: number; y: number };
+      async function down(p: Point) {
+        if (touch)
+          await cdp.send('Input.dispatchTouchEvent', {
+            type: 'touchStart',
+            touchPoints: [p],
+          });
+        else {
+          await page.mouse.move(p.x, p.y);
+          await page.mouse.down();
+        }
+      }
+      async function move(p: Point) {
+        if (touch)
+          await cdp.send('Input.dispatchTouchEvent', {
+            type: 'touchMove',
+            touchPoints: [p],
+          });
+        else await page.mouse.move(p.x, p.y);
+      }
+      async function up(cancel = false) {
+        if (touch)
+          await cdp.send('Input.dispatchTouchEvent', {
+            type: cancel ? 'touchCancel' : 'touchEnd',
+            touchPoints: [],
+          });
+        else await page.mouse.up();
+      }
+      // Both arcs cross the atan2 seam. All samples use current camera coordinates.
+      async function arc(center: Point, r: number, from: number, to: number) {
+        const point = (t: number) => ({
+          x: center.x + r * Math.cos((t * Math.PI) / 180),
+          y: center.y + r * Math.sin((t * Math.PI) / 180),
+        });
+        await down(point(from));
+        for (let i = 1; i <= 8; i++)
+          await move(point(from + ((to - from) * i) / 8));
+      }
+      const homeChannel = project(0.703, 0.549, -1.205);
+      const volume = project(0.703, 0.091, -1.205);
+      const originalVolume=touch ? 40 : 48;
+      if (!touch) await page.getByRole('slider',{name:'음악 볼륨'}).fill('48');
+      await expect(readout).toHaveCount(0);
+      await click(volume);
+      await expect.poll(actualMute).toBe(true);
+      await expect(readout).toHaveText('음소거');
+      await click(volume);
+      await expect.poll(actualMute).toBe(false);
+      await expect.poll(actualVolume).toBe(originalVolume);
+      await arc(volume, touch ? 13 : 21, 140, 230);
+      await expect.poll(actualVolume).toBeGreaterThan(70);
+      await expect(readout).toBeVisible();
+      const box = await readout.boundingBox();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+      await up();
+      await arc(volume, touch ? 13 : 21, 230, 140);
+      await up();
+      expect(Math.abs((await actualVolume()) - originalVolume)).toBeLessThan(3);
+      await down(volume);
+      await move({ x: volume.x, y: volume.y - 120 });
+      await up();
+      await expect.poll(actualVolume).toBe(100);
+      expect(await screen.evaluate(e => e.style.transform)).toBe(view);
+
+      // Recalculate both projected centers after an orbit and a modest zoom.
+      await page.mouse.move(135, 120);
+      await page.mouse.down();
+      await page.mouse.move(95, 120, { steps: 5 });
+      await page.mouse.up();
+      await page.mouse.wheel(0, -45);
+      await expect(
+        page.getByRole('button', { name: '시점 초기화' }),
+      ).toBeVisible();
+      await page.waitForTimeout(1100);
+      camera.position.setFromSpherical(
+        new Spherical(
+          radius * Math.exp(-45 * 0.0016),
+          1.38,
+          Math.max(1.36, Math.acos(Math.min(1, 2 / radius))) + 0.2,
+        ),
+      );
+      camera.position.y -= 0.12;
+      camera.lookAt(0, -0.12, 0);
+      camera.updateMatrixWorld();
+      const angled = await screen.evaluate(e => e.style.transform);
+      const channel = project(0.703, 0.549, -1.205);
+      await arc(channel, touch ? 14 : 22, 160, 200);
+      await expect(readout).toHaveText('CH 02 / 05');
+      await page.waitForTimeout(1250);
+      await expect(readout).toBeVisible();
+      await expect.poll(async () => (await saved()).currentId).toBe(second.id);
+      if (touch) await up(true);
+      else await up();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await arc(channel, touch ? 14 : 22, 200, 160);
+      // Read the detent while held, before release starts the fade timer.
+      await expect(readout).toHaveText('CH 01 / 05');
+      await up();
+      await expect
+        .poll(async () => (await saved()).currentId)
+        .toBe(DEFAULT_ROOM.currentId);
+      await expect(readout).toHaveCount(0, { timeout: 2200 });
+      expect(await screen.evaluate(e => e.style.transform)).toBe(angled);
+      await expect(page.locator('iframe')).toHaveAttribute(
+        'data-original',
+        'true',
+      );
+      await page.getByRole('button',{name:'다음 음악',exact:true}).click();
+      await down(channel);
+      await expect(readout).toHaveText('CH 02 / 05');
+      await up();
+      await expect(page.getByRole('dialog')).toBeVisible();
+
+      // Track changes activate the iframe. Reopening the room brings the persisted
+      // selection back to the idle CRT without altering playback semantics.
+      async function verifyIdleChannel(number: string, source: string) {
+        await page.reload();
+        await expect(screen).toBeVisible();
+        const crt = screen.locator('.crt-channel');
+        await expect(crt).toHaveText('CH ' + number);
+        await down(homeChannel);
+        await expect(readout).toHaveText('CH ' + number + ' / 05');
+        await expect(readout).toBeVisible();
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+          await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        });
+        await expect(crt).toHaveText('CH ' + number);
+        const prefix = (touch ? 'mobile-' : 'desktop-') + source;
+        await page.screenshot({ path: test.info().outputPath(prefix + '-held.png') });
+        // Exceed the tap slop while staying below the channel detent threshold.
+        await move({ x: homeChannel.x, y: homeChannel.y - 8 });
+        await up();
+        await expect(readout).toHaveCount(0, { timeout: 2200 });
+        await expect(crt).toHaveText('CH ' + number);
+        await page.screenshot({ path: test.info().outputPath(prefix + '-faded.png') });
+      }
+      await verifyIdleChannel('02', 'hud');
+      await arc(homeChannel, touch ? 13 : 21, 160, 200);
+      await expect(readout).toHaveText('CH 03 / 05');
+      await up();
+      await expect.poll(async () => (await saved()).currentId).toBe('bcdefghijkl');
+      await verifyIdleChannel('03', 'knob');
+
+      // Re-open a single-track room and verify turns cannot restart the player.
+      await page.evaluate(
+        ({ key, room }) => localStorage.setItem(key, JSON.stringify(room)),
+        {
+          key: STORAGE_KEY,
+          room: {
+            ...DEFAULT_ROOM,
+            preferences: { ...DEFAULT_ROOM.preferences, quality: 'low' },
+          },
+        },
+      );
+      await page.reload();
+      await expect(screen).toBeVisible();
+      camera.position.setFromSpherical(
+        new Spherical(
+          radius,
+          1.38,
+          Math.max(1.36, Math.acos(Math.min(1, 2 / radius))),
+        ),
+      );
+      camera.position.y -= 0.12;
+      camera.lookAt(0, -0.12, 0);
+      camera.updateMatrixWorld();
+      await arc(project(0.703, 0.549, -1.205), touch ? 13 : 21, 150, 240);
+      await expect(readout).toHaveText('CH 01 / 01탭해서 곡 추가');
+      await expect(screen.locator('.crt-channel')).toHaveText('CH 01');
+      await up();
+      await expect(readout).toHaveCount(0, { timeout: 2200 });
+      await expect(page.locator('iframe')).toHaveCount(0);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    } finally {
+      await context.close();
+    }
+  });
+}

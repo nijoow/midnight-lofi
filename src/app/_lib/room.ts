@@ -8,6 +8,7 @@ export interface Track {
 export interface Preferences {
   mood: Mood;
   lampOn: boolean;
+  rightLampOn?: boolean;
   quality: 'balanced' | 'low';
   mode: '3d' | '2d';
   reducedMotion: boolean;
@@ -162,6 +163,7 @@ export function restoreRoom(raw: string | null): SavedRoom | null {
       quality: p.quality === 'low' ? 'low' : 'balanced',
       mode: p.mode === '2d' ? '2d' : '3d',
       lampOn: typeof p.lampOn === 'boolean' ? p.lampOn : true,
+      ...(typeof p.rightLampOn === 'boolean' ? { rightLampOn: p.rightLampOn } : {}),
       reducedMotion: p.reducedMotion === true,
       volume:
         typeof p.volume === 'number' && Number.isFinite(p.volume)

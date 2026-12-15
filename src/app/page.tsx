@@ -13,7 +13,7 @@ import { useRoomState } from './_hooks/useRoomState';
 import { useFocusTimer } from './_hooks/useFocusTimer';
 import { usePlaylistPlayback } from './_hooks/usePlaylistPlayback';
 import { useSleepTimer } from './_hooks/useSleepTimer';
-import { MOODS, formatTime, roomLighting } from './_lib/room';
+import { DEFAULT_PREFERENCES, MOODS, formatTime, roomLighting } from './_lib/room';
 
 export default function Home() {
   const {
@@ -38,14 +38,28 @@ export default function Home() {
   const focus = useFocusTimer();
   const playback = usePlaylistPlayback(room, setRoom);
   const { currentTrack, player } = playback;
+  const channel = room.playlist.findIndex(track => track.id === currentTrack?.id);
+  const channelLabel = channel < 0 && room.playlist.length > 0
+    ? '—'
+    : String(channel + 1).padStart(2, '0');
   const sleep = useSleepTimer(() => {
     player.pause();
     setNotice('취침 예약 시간이 되어 음악을 멈췄어요.');
   });
   const openMusic = useCallback(() => setPanel('music'), []);
-  const lighting = roomLighting(preferences.lampOn, focus.focusing);
+  const rightLamp = preferences.rightLampOn ?? preferences.lampOn;
+  const lighting = roomLighting(preferences.lampOn || rightLamp, focus.focusing);
+  const setVolume = (volume: number) => updatePreferences({ volume, ...(volume > 0 ? { muted: false } : {}) });
+  const lastVolume = useRef(DEFAULT_PREFERENCES.volume);
+  useEffect(() => {
+    if (preferences.volume > 0) lastVolume.current = preferences.volume;
+  }, [preferences.volume]);
+  const toggleMute = () => {
+    if (preferences.volume === 0) updatePreferences({ volume: lastVolume.current, muted: false });
+    else updatePreferences({ muted: !preferences.muted });
+  };
   const toggleLamp = () => {
-    if (!lighting.automatic) updatePreferences({ lampOn: !lighting.on });
+    if (!lighting.automatic) updatePreferences({ lampOn: !lighting.on, rightLampOn: !lighting.on });
   };
   const focusClock = useCallback(() => setFocusOpen(true), []);
   useEffect(() => {
@@ -144,12 +158,30 @@ export default function Home() {
               onViewChanged={setViewChanged}
               onReset={resetView}
               cameraRevision={cameraRevision}
-              lampOn={lighting.on}
+              lampOn={preferences.lampOn || focus.focusing}
+              rightLampOn={rightLamp || focus.focusing}
+              volume={preferences.muted ? 0 : preferences.volume}
+              channel={channel}
+              channelLabel={channelLabel}
+              count={room.playlist.length}
+              wrap={preferences.repeat === 'all'}
+              muted={preferences.muted}
+              onMute={toggleMute}
+              onPicker={openMusic}
+              onVolume={setVolume}
+              onChannel={index => {
+                const track = room.playlist[index];
+                if (track && track.id !== currentTrack?.id) playback.selectTrack(track);
+              }}
               playing={player.status === 'playing'}
               reducedMotion={reducedMotion}
               lowQuality={preferences.quality === 'low'}
               screenRef={screenRef}
-              onLamp={toggleLamp}
+              onLamp={control => {
+                if (!focus.focusing) updatePreferences(control === 'leftLamp'
+                  ? { lampOn: !preferences.lampOn, rightLampOn: rightLamp }
+                  : { rightLampOn: !rightLamp });
+              }}
               onFallback={sceneFallback}
             />
           ) : (
@@ -160,6 +192,7 @@ export default function Home() {
           )}
         </div>
         <PlayerScreen
+          channelLabel={channelLabel}
           track={currentTrack}
           player={player}
           onLibrary={openMusic}
@@ -218,13 +251,8 @@ export default function Home() {
           volume={preferences.volume}
           muted={preferences.muted}
           repeat={preferences.repeat}
-          onVolume={volume =>
-            updatePreferences({
-              volume,
-              ...(volume > 0 ? { muted: false } : {}),
-            })
-          }
-          onMute={() => updatePreferences({ muted: !preferences.muted })}
+          onVolume={setVolume}
+          onMute={toggleMute}
           onRepeat={() =>
             updatePreferences({
               repeat:

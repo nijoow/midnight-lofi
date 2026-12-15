@@ -1,12 +1,46 @@
-import React from 'react';
+import { useTexture } from '@react-three/drei';
+
+import { Matrix4, type InstancedMesh } from 'three';
+
+function placeBattens(mesh: InstancedMesh | null) {
+  if (!mesh) return;
+  const matrix = new Matrix4();
+  for (let i = 0; i < mesh.count; i++)
+    mesh.setMatrixAt(i, matrix.makeTranslation(-1.115, -0.44, (i - 10) * 0.39));
+  mesh.instanceMatrix.needsUpdate = true;
+  mesh.computeBoundingSphere();
+}
 
 const Room = () => {
-  const wallColor = '#1a1008'; // 매우 어두운 색상
+  const print = useTexture('/room/record-print.svg');
+  const wallColor = '#394444'; // 매우 어두운 색상
   const wallRoughness = 0.9;
   const wallMetalness = 0.05;
 
   return (
     <group>
+      <group position={[-1.14, 1.62, 1.52]} rotation={[0, Math.PI / 2, 0]}>
+        <mesh castShadow>
+          <boxGeometry args={[0.97, 1.24, 0.055]} />
+          <meshStandardMaterial color="#312a24" roughness={0.54} />
+        </mesh>
+        <mesh position={[0, 0, 0.029]}>
+          <planeGeometry args={[0.91, 1.18]} />
+          <meshStandardMaterial map={print} roughness={0.94} />
+        </mesh>
+      </group>
+      <mesh position={[-1.16, -0.43, 0]} receiveShadow>
+        <boxGeometry args={[0.07, 1.22, 8]} />
+        <meshStandardMaterial color="#544239" roughness={0.72} />
+      </mesh>
+      <mesh position={[-1.115, 0.19, 0]} castShadow>
+        <boxGeometry args={[0.1, 0.05, 8]} />
+        <meshStandardMaterial color="#866b53" roughness={0.55} />
+      </mesh>
+      <instancedMesh args={[undefined, undefined, 21]} ref={placeBattens}>
+        <boxGeometry args={[0.035, 1.2, 0.022]} />
+        <meshStandardMaterial color="#675447" roughness={0.75} />
+      </instancedMesh>
       {/* Wall behind the TV (TV faces +X, so wall is at -X) */}
       <mesh
         position={[-1.2, 1.5, 0]}
