@@ -638,7 +638,9 @@ for (const touch of [false, true]) {
     browser,
     baseURL,
   }) => {
-    test.setTimeout(60000);
+    // Desktop SwiftShader spends more time processing pointer moves and
+    // rebuilding the 3D scene across reloads. Keep assertion deadlines intact.
+    test.setTimeout(touch ? 60_000 : 90_000);
     const context = await browser.newContext({
       baseURL,
       viewport: touch
