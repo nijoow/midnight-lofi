@@ -827,11 +827,12 @@ for (const touch of [false, true]) {
       else await up();
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await arc(channel, touch ? 14 : 22, 200, 160);
+      // Read the detent while held, before release starts the fade timer.
+      await expect(readout).toHaveText('CH 01 / 05');
       await up();
       await expect
         .poll(async () => (await saved()).currentId)
         .toBe(DEFAULT_ROOM.currentId);
-      await expect(readout).toHaveText('CH 01 / 05');
       await expect(readout).toHaveCount(0, { timeout: 2200 });
       expect(await screen.evaluate(e => e.style.transform)).toBe(angled);
       await expect(page.locator('iframe')).toHaveAttribute(
